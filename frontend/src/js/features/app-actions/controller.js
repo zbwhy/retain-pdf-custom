@@ -1,6 +1,11 @@
 import { $ } from "../../dom.js";
 import { buildJobsEndpoint } from "../../network.js";
-import { getOcrProviderDefinition, normalizeOcrProvider } from "../../provider-config.js";
+import {
+  getOcrProviderDefinition,
+  getTranslationProviderDefinition,
+  normalizeOcrProvider,
+  normalizeTranslationProvider,
+} from "../../provider-config.js";
 
 export function mountAppActionsFeature({
   state,
@@ -14,6 +19,7 @@ export function mountAppActionsFeature({
   submitJson,
   submitJobRequest,
   saveDesktopConfig,
+  saveDeveloperStoredConfig,
   setDesktopBusy,
   openDesktopOutputDirectory,
   resetUploadedFile,
@@ -147,8 +153,17 @@ export function mountAppActionsFeature({
     const paddleToken = $("setup-paddle-token")?.value?.trim() || "";
     const providerToken = definition.id === "paddle" ? paddleToken : mineruToken;
     const modelApiKey = $("setup-model-api-key").value.trim();
-    if (!providerToken || !modelApiKey) {
-      setDesktopBusy(`请先填写 ${definition.tokenLabel} 和 DeepSeek Key。`);
+    const translationProvider = normalizeTranslationProvider($("setup-translation-provider")?.value);
+    const translationDefinition = getTranslationProviderDefinition(translationProvider);
+    const baseUrl = $("setup-model-base-url")?.value?.trim() || translationDefinition.defaultBaseUrl;
+    const model = $("setup-model-name")?.value?.trim() || translationDefinition.defaultModel;
+    const missingCustomProviderConfig = translationProvider === "custom-openai" && (!baseUrl || !model);
+    if (!providerToken || !modelApiKey || missingCustomProviderConfig) {
+      setDesktopBusy(
+        missingCustomProviderConfig
+          ? "Custom Provider 需要填写 Base URL 和 Model。"
+          : `请先填写 ${definition.tokenLabel} 和翻译 API Key。`,
+      );
       return;
     }
     setDesktopBusy("正在保存配置并启动服务…");
@@ -165,6 +180,13 @@ export function mountAppActionsFeature({
         },
         checkApiConnectivity,
       );
+      state.developerConfig = {
+        ...(state.developerConfig || {}),
+        translationProvider,
+        model,
+        baseUrl,
+      };
+      await saveDeveloperStoredConfig?.(state.developerConfig);
       onDesktopConfigSaved?.();
       setDesktopBusy("");
     } catch (err) {
