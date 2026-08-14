@@ -17,3 +17,5 @@ Keep conflicts limited to the Provider configuration path: `desktop/main.js`, `f
 ## Before a release
 
 Run the relevant frontend checks, Python provider tests, Rust tests, and `npm --prefix desktop run dist:win32-installer`. Keep `appId`, `productName`, and the Electron `userData` path unchanged.
+
+Before every push, review `git status --short` and `git diff --cached --name-only`. This public Fork must never include API keys, tokens, `.env` files, or local Agent/Codex workflow files.
