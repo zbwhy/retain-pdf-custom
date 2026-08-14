@@ -5,6 +5,22 @@ __pycache__/
 node_modules/
 target/
 
+# Local credentials and agent/workflow state must never enter this public fork.
+/.env
+/.env.*
+/.agents/
+/.codex/
+/.claude/
+/.trellis/
+/AGENTS.md
+/CLAUDE.md
+/CODEX.md
+*.pem
+*.key
+*.p12
+*.pfx
+*.token
+
 output/
 scripts/.env/*.env
 Fast_API/jobs/
