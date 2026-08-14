@@ -16,6 +16,7 @@ let isQuitting = false;
 let closeToTrayHintShown = false;
 
 const DEFAULT_OCR_PROVIDER = "paddle";
+const DEFAULT_MODEL_PROVIDER = "deepseek";
 const DEFAULT_MODEL = "deepseek-v4-flash";
 const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
 
@@ -26,6 +27,7 @@ function createDefaultDesktopConfig() {
     mineruToken: "",
     paddleToken: "",
     modelApiKey: "",
+    modelProvider: DEFAULT_MODEL_PROVIDER,
     model: DEFAULT_MODEL,
     baseUrl: DEFAULT_BASE_URL,
     developerConfig: {},
@@ -41,6 +43,10 @@ function normalizeOcrProvider(value) {
   return value === "paddle" ? "paddle" : DEFAULT_OCR_PROVIDER;
 }
 
+function normalizeModelProvider(value) {
+  return value === "custom-openai" ? "custom-openai" : DEFAULT_MODEL_PROVIDER;
+}
+
 function normalizeTrimmedString(value, fallback = "") {
   return typeof value === "string" ? value.trim() : fallback;
 }
@@ -53,6 +59,7 @@ function normalizeDesktopConfig(raw = {}) {
     mineruToken: normalizeTrimmedString(raw.mineruToken, defaults.mineruToken),
     paddleToken: normalizeTrimmedString(raw.paddleToken, defaults.paddleToken),
     modelApiKey: normalizeTrimmedString(raw.modelApiKey, defaults.modelApiKey),
+    modelProvider: normalizeModelProvider(raw.modelProvider),
     model: normalizeTrimmedString(raw.model, defaults.model),
     baseUrl: normalizeTrimmedString(raw.baseUrl, defaults.baseUrl),
     developerConfig: typeof raw.developerConfig === "object" && raw.developerConfig !== null
@@ -72,6 +79,7 @@ function mergeDesktopConfig(currentConfig, payload = {}) {
     "mineruToken",
     "paddleToken",
     "modelApiKey",
+    "modelProvider",
     "model",
     "baseUrl",
     "closeToTrayHintShown",
@@ -134,6 +142,7 @@ function buildDesktopRuntimeConfig(config) {
     apiBase: "http://127.0.0.1:41000",
     xApiKey: DESKTOP_API_KEY,
     ...buildBrowserConfig(config),
+    modelProvider: config.modelProvider || DEFAULT_MODEL_PROVIDER,
     model: config.model || DEFAULT_MODEL,
     baseUrl: config.baseUrl || DEFAULT_BASE_URL,
     developerConfig: config.developerConfig || {},

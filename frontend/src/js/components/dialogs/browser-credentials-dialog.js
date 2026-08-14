@@ -1,4 +1,8 @@
-import { OCR_PROVIDER_DEFINITIONS, TRANSLATION_PROVIDER_DEFINITION } from "../../provider-config.js";
+import {
+  OCR_PROVIDER_DEFINITIONS,
+  TRANSLATION_PROVIDER_DEFINITION,
+  TRANSLATION_PROVIDER_DEFINITIONS,
+} from "../../provider-config.js";
 
 class BrowserCredentialsDialog extends HTMLElement {
   connectedCallback() {
@@ -7,6 +11,9 @@ class BrowserCredentialsDialog extends HTMLElement {
     }
     this.dataset.hydrated = "1";
     const ocrProviderOptions = OCR_PROVIDER_DEFINITIONS.map((provider) => `
+      <option value="${provider.id}">${provider.label}</option>
+    `).join("");
+    const translationProviderOptions = TRANSLATION_PROVIDER_DEFINITIONS.map((provider) => `
       <option value="${provider.id}">${provider.label}</option>
     `).join("");
     const ocrProviderPanels = OCR_PROVIDER_DEFINITIONS.map((provider, index) => `
@@ -64,14 +71,28 @@ class BrowserCredentialsDialog extends HTMLElement {
 
                   <section class="credential-card">
                     <div class="credential-card-head">
-                      <h3>${TRANSLATION_PROVIDER_DEFINITION.label}</h3>
-                      <a class="credential-card-link" href="${TRANSLATION_PROVIDER_DEFINITION.docsUrl}" target="_blank" rel="noopener noreferrer">${TRANSLATION_PROVIDER_DEFINITION.docsLabel}</a>
+                      <h3 id="browser-translation-provider-label">${TRANSLATION_PROVIDER_DEFINITION.label}</h3>
+                      <a id="browser-translation-provider-docs" class="credential-card-link" href="${TRANSLATION_PROVIDER_DEFINITION.docsUrl}" target="_blank" rel="noopener noreferrer">${TRANSLATION_PROVIDER_DEFINITION.docsLabel}</a>
                     </div>
                     <label>
+                      <span class="developer-label"><span>Provider</span></span>
+                      <select id="browser-translation-provider-select" aria-label="翻译模型 Provider">
+                        ${translationProviderOptions}
+                      </select>
+                    </label>
+                    <label>
                       <span class="developer-label">
-                        <span>${TRANSLATION_PROVIDER_DEFINITION.keyLabel}</span>
+                        <span id="browser-translation-key-label">${TRANSLATION_PROVIDER_DEFINITION.keyLabel}</span>
                       </span>
                       <input id="browser-api-key" type="text" autocomplete="off" placeholder="${TRANSLATION_PROVIDER_DEFINITION.keyPlaceholder}" />
+                    </label>
+                    <label>
+                      <span class="developer-label"><span>Base URL</span></span>
+                      <input id="browser-model-base-url" type="url" autocomplete="off" placeholder="${TRANSLATION_PROVIDER_DEFINITION.baseUrlPlaceholder}" />
+                    </label>
+                    <label>
+                      <span class="developer-label"><span>Model</span></span>
+                      <input id="browser-model-name" type="text" autocomplete="off" placeholder="${TRANSLATION_PROVIDER_DEFINITION.modelPlaceholder}" />
                     </label>
                     <div class="credential-card-actions">
                       <button id="browser-deepseek-validate-btn" type="button" class="secondary">${TRANSLATION_PROVIDER_DEFINITION.validationButtonLabel}</button>

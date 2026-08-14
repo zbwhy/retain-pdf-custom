@@ -1,6 +1,10 @@
 import { $ } from "../../dom.js";
 import { DEFAULT_FILE_LABEL } from "../../constants.js";
-import { getOcrProviderDefinition, normalizeOcrProvider } from "../../provider-config.js";
+import {
+  getOcrProviderDefinition,
+  normalizeOcrProvider,
+  normalizeTranslationProvider,
+} from "../../provider-config.js";
 
 export function mountWorkflowFeature({
   state,
@@ -8,6 +12,7 @@ export function mountWorkflowFeature({
   saveDeveloperStoredConfig,
   defaultModelName,
   defaultModelBaseUrl,
+  defaultTranslationProvider,
   defaultMineruToken,
   defaultPaddleToken,
   defaultPaddleApiUrl,
@@ -46,6 +51,9 @@ export function mountWorkflowFeature({
       workflow: normalizeWorkflow(saved.workflow),
       renderSourceJobId: `${saved.renderSourceJobId || ""}`.trim(),
       mathMode: normalizeMathMode(saved.mathMode),
+      translationProvider: normalizeTranslationProvider(
+        saved.translationProvider || defaultTranslationProvider?.(),
+      ),
       model: saved.model || defaultModelName(),
       baseUrl: saved.baseUrl || defaultModelBaseUrl(),
       workers: Number(saved.workers || DEFAULT_WORKERS),
@@ -234,6 +242,7 @@ export function mountWorkflowFeature({
       workflow: normalizeWorkflow($("developer-workflow")?.value),
       renderSourceJobId: $("developer-render-source-job-id")?.value?.trim() || "",
       mathMode: currentConfig.mathMode,
+      translationProvider: currentConfig.translationProvider,
       model: $("developer-model")?.value?.trim() || defaultModelName(),
       baseUrl: $("developer-base-url")?.value?.trim() || defaultModelBaseUrl(),
       workers: Number($("developer-workers")?.value || DEFAULT_WORKERS),

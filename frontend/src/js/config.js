@@ -6,7 +6,11 @@ import {
   DEFAULT_MODEL,
 } from "./constants.js";
 import { getDesktopHost, isDesktopHostAvailable } from "./desktop-host.js";
-import { DEFAULT_OCR_PROVIDER, normalizeOcrProvider } from "./provider-config.js";
+import {
+  DEFAULT_OCR_PROVIDER,
+  normalizeOcrProvider,
+  normalizeTranslationProvider,
+} from "./provider-config.js";
 
 let runtimeConfig = { ...(window.__FRONT_RUNTIME_CONFIG__ || {}) };
 let desktopPersistedSnapshot = null;
@@ -121,6 +125,10 @@ export function defaultModelBaseUrl() {
     : DEFAULT_BASE_URL;
 }
 
+export function defaultTranslationProvider() {
+  return normalizeTranslationProvider(runtimeConfig.modelProvider);
+}
+
 export function isDesktopMode() {
   return isDesktopHostAvailable();
 }
@@ -205,6 +213,9 @@ function buildRuntimeConfig(browserConfig = {}, developerConfig = {}, baseRuntim
     mineruToken: nextBrowserConfig.mineruToken,
     paddleToken: nextBrowserConfig.paddleToken,
     modelApiKey: nextBrowserConfig.modelApiKey,
+    modelProvider: normalizeTranslationProvider(
+      nextDeveloperConfig.translationProvider || baseRuntimeConfig.modelProvider,
+    ),
     developerConfig: nextDeveloperConfig,
   };
   if (typeof nextDeveloperConfig.model === "string" && nextDeveloperConfig.model.trim()) {

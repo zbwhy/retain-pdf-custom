@@ -9,6 +9,7 @@ import {
   defaultModelApiKey,
   defaultModelBaseUrl,
   defaultModelName,
+  defaultTranslationProvider,
   isMockMode,
   isDesktopMode,
   loadPersistedConfig,
@@ -300,6 +301,7 @@ async function initializePage() {
     saveDeveloperStoredConfig: savePersistedDeveloperStoredConfig,
     defaultModelName,
     defaultModelBaseUrl,
+    defaultTranslationProvider,
     defaultMineruToken,
     defaultPaddleToken,
     defaultPaddleApiUrl,
@@ -360,14 +362,18 @@ async function initializePage() {
     defaultPaddleToken,
     defaultModelApiKey,
     defaultModelBaseUrl,
+    defaultTranslationProvider,
     getTaskOptions: () => workflowFeature?.developerConfigWithDefaults() || {},
-    saveTaskOptions: ({ mathMode, translateTitles }) => {
+    saveTaskOptions: async ({ mathMode, translateTitles, translationProvider, model, baseUrl } = {}) => {
       state.developerConfig = {
         ...(state.developerConfig || {}),
         mathMode: normalizeMathMode(mathMode),
         translateTitles: translateTitles !== false,
+        ...(translationProvider ? { translationProvider } : {}),
+        ...(model ? { model } : {}),
+        ...(baseUrl ? { baseUrl } : {}),
       };
-      void savePersistedDeveloperStoredConfig(state.developerConfig);
+      await savePersistedDeveloperStoredConfig(state.developerConfig);
     },
     saveBrowserStoredConfig,
     saveDesktopConfig,
@@ -404,6 +410,7 @@ async function initializePage() {
     submitJson,
     submitJobRequest,
     saveDesktopConfig,
+    saveDeveloperStoredConfig: savePersistedDeveloperStoredConfig,
     setDesktopBusy,
     openDesktopOutputDirectory,
     resetUploadedFile,

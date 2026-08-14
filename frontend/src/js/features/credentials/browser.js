@@ -2,8 +2,9 @@ import { $ } from "../../dom.js";
 import { API_PREFIX } from "../../constants.js";
 import {
   getOcrProviderDefinition,
+  getTranslationProviderDefinition,
   normalizeOcrProvider,
-  TRANSLATION_PROVIDER_DEFINITION,
+  normalizeTranslationProvider,
 } from "../../provider-config.js";
 
 export function mountBrowserCredentialsFeature({
@@ -13,6 +14,7 @@ export function mountBrowserCredentialsFeature({
   defaultPaddleToken,
   defaultModelApiKey,
   defaultModelBaseUrl,
+  defaultTranslationProvider,
   getTaskOptions,
   saveTaskOptions,
   saveBrowserStoredConfig,
@@ -21,6 +23,9 @@ export function mountBrowserCredentialsFeature({
   validateOcrToken,
   onCredentialStateChange,
 }) {
+  const translationProviderDrafts = new Map();
+  let activeTranslationProvider = "";
+
   function credentialDialog() {
     return $("browser-credentials-dialog");
   }
@@ -80,13 +85,109 @@ export function mountBrowserCredentialsFeature({
     el.classList.toggle("is-error", tone === "error");
   }
 
-  function setDeepSeekValidationMessage(message, tone = "") {
+  function currentTranslationProvider() {
+    return normalizeTranslationProvider(
+      $("browser-translation-provider-select")?.value
+      || getTaskOptions?.().translationProvider
+      || defaultTranslationProvider?.(),
+    );
+  }
+
+  function translationProviderDefinition(providerId = currentTranslationProvider()) {
+    return getTranslationProviderDefinition(providerId);
+  }
+
+  function setTranslationProviderControls(providerId = currentTranslationProvider()) {
+    const definition = translationProviderDefinition(providerId);
+    const select = $("browser-translation-provider-select");
+    const label = $("browser-translation-provider-label");
+    const docs = $("browser-translation-provider-docs");
+    const keyLabel = $("browser-translation-key-label");
+    const apiKeyInput = $("browser-api-key");
+    const baseUrlInput = $("browser-model-base-url");
+    const modelInput = $("browser-model-name");
+    const validateButton = $("browser-deepseek-validate-btn");
+    if (select) {
+      select.value = definition.id;
+    }
+    if (label) {
+      label.textContent = definition.label;
+    }
+    if (keyLabel) {
+      keyLabel.textContent = definition.keyLabel;
+    }
+    if (apiKeyInput) {
+      apiKeyInput.placeholder = definition.keyPlaceholder;
+    }
+    if (baseUrlInput) {
+      baseUrlInput.placeholder = definition.baseUrlPlaceholder;
+    }
+    if (modelInput) {
+      modelInput.placeholder = definition.modelPlaceholder;
+      modelInput.required = definition.id === "custom-openai";
+      modelInput.setAttribute("aria-required", definition.id === "custom-openai" ? "true" : "false");
+    }
+    if (baseUrlInput) {
+      baseUrlInput.required = definition.id === "custom-openai";
+      baseUrlInput.setAttribute("aria-required", definition.id === "custom-openai" ? "true" : "false");
+    }
+    if (validateButton) {
+      validateButton.textContent = definition.validationButtonLabel;
+    }
+    if (docs) {
+      docs.href = definition.docsUrl || "#";
+      docs.textContent = definition.docsLabel || "";
+      docs.classList.toggle("hidden", !definition.docsUrl);
+    }
+  }
+
+  function saveTranslationProviderDraft(providerId = activeTranslationProvider || currentTranslationProvider()) {
+    const provider = normalizeTranslationProvider(providerId);
+    translationProviderDrafts.set(provider, {
+      apiKey: $("browser-api-key")?.value || "",
+      baseUrl: $("browser-model-base-url")?.value || "",
+      model: $("browser-model-name")?.value || "",
+    });
+  }
+
+  function restoreTranslationProviderDraft(providerId) {
+    const provider = normalizeTranslationProvider(providerId);
+    const definition = getTranslationProviderDefinition(provider);
+    const draft = translationProviderDrafts.get(provider) || {
+      apiKey: "",
+      baseUrl: definition.defaultBaseUrl,
+      model: definition.defaultModel,
+    };
+    const apiKeyInput = $("browser-api-key");
+    const baseUrlInput = $("browser-model-base-url");
+    const modelInput = $("browser-model-name");
+    if (apiKeyInput) {
+      apiKeyInput.value = draft.apiKey;
+    }
+    if (baseUrlInput) {
+      baseUrlInput.value = draft.baseUrl;
+    }
+    if (modelInput) {
+      modelInput.value = draft.model;
+    }
+  }
+
+  function switchTranslationProvider(providerId) {
+    saveTranslationProviderDraft(activeTranslationProvider);
+    const nextProvider = normalizeTranslationProvider(providerId);
+    setTranslationProviderControls(nextProvider);
+    restoreTranslationProviderDraft(nextProvider);
+    activeTranslationProvider = nextProvider;
+  }
+
+  function setTranslationValidationMessage(message, tone = "") {
+    const definition = translationProviderDefinition();
     const el = $("browser-deepseek-validation");
     if (!el) {
       return;
     }
     const content = `${message || ""}`.trim();
-    el.textContent = content || TRANSLATION_PROVIDER_DEFINITION.validationIdleMessage;
+    el.textContent = content || definition.validationIdleMessage;
     el.classList.toggle("hidden", !content);
     el.classList.toggle("is-valid", tone === "valid");
     el.classList.toggle("is-error", tone === "error");
@@ -148,18 +249,44 @@ export function mountBrowserCredentialsFeature({
     }
   }
 
-  async function runDeepSeekConnectivityCheck(apiKey, { showResult = true } = {}) {
+  function normalizedModelBaseUrl(value) {
+    return `${value || ""}`.trim()
+      .replace(/\/chat\/completions\/?$/i, "")
+      .replace(/\/+$/, "");
+  }
+
+  function translationTaskOptionsFromDialog() {
+    const definition = translationProviderDefinition();
+    const explicitBaseUrl = normalizedModelBaseUrl($("browser-model-base-url")?.value);
+    const baseUrl = explicitBaseUrl || (definition.id === "deepseek"
+      ? defaultModelBaseUrl().replace(/\/+$/, "") || definition.defaultBaseUrl
+      : definition.defaultBaseUrl);
+    return {
+      translationProvider: definition.id,
+      baseUrl,
+      model: $("browser-model-name")?.value?.trim() || definition.defaultModel,
+    };
+  }
+
+  async function runTranslationConnectivityCheck(apiKey, { showResult = true } = {}) {
+    const definition = translationProviderDefinition();
     const modelApiKey = `${apiKey || ""}`.trim();
     if (!modelApiKey) {
       if (showResult) {
-        setDeepSeekValidationMessage(TRANSLATION_PROVIDER_DEFINITION.validationMissingMessage, "error");
+        setTranslationValidationMessage(definition.validationMissingMessage, "error");
       }
       return { ok: false, status: 0 };
     }
     if (showResult) {
-      setDeepSeekValidationMessage("正在检测 DeepSeek 接口…");
+      setTranslationValidationMessage(`正在检测 ${definition.label} 接口…`);
     }
-    const baseUrl = defaultModelBaseUrl().replace(/\/$/, "");
+    const baseUrl = translationTaskOptionsFromDialog().baseUrl;
+    if (!baseUrl) {
+      if (showResult) {
+        setTranslationValidationMessage("请先填写 OpenAI-compatible Base URL。", "error");
+      }
+      return { ok: false, status: 0 };
+    }
     try {
       const resp = await fetch(`${baseUrl}/models`, {
         headers: {
@@ -168,20 +295,20 @@ export function mountBrowserCredentialsFeature({
       });
       if (resp.ok) {
         if (showResult) {
-          setDeepSeekValidationMessage(TRANSLATION_PROVIDER_DEFINITION.validationSuccessMessage, "valid");
+          setTranslationValidationMessage(definition.validationSuccessMessage, "valid");
         }
         return { ok: true, status: resp.status };
       }
       const summary = resp.status === 401
-        ? TRANSLATION_PROVIDER_DEFINITION.validationUnauthorizedMessage
-        : `DeepSeek 接口返回 ${resp.status}。`;
+        ? definition.validationUnauthorizedMessage
+        : `${definition.label} 接口返回 ${resp.status}。`;
       if (showResult) {
-        setDeepSeekValidationMessage(summary, "error");
+        setTranslationValidationMessage(summary, "error");
       }
       return { ok: false, status: resp.status, summary };
     } catch (_err) {
       if (showResult) {
-        setDeepSeekValidationMessage(TRANSLATION_PROVIDER_DEFINITION.validationNetworkMessage, "error");
+        setTranslationValidationMessage(definition.validationNetworkMessage, "error");
       }
       return { ok: false, status: 0 };
     }
@@ -193,6 +320,9 @@ export function mountBrowserCredentialsFeature({
       mineruInput: $("browser-mineru-token"),
       paddleInput: $("browser-paddle-token"),
       apiKeyInput: $("browser-api-key"),
+      translationProviderSelect: $("browser-translation-provider-select"),
+      modelBaseUrlInput: $("browser-model-base-url"),
+      modelNameInput: $("browser-model-name"),
       mathModeSelect: $("browser-job-math-mode"),
       trigger: $("credentials-btn"),
     };
@@ -203,6 +333,8 @@ export function mountBrowserCredentialsFeature({
       mineruInput,
       paddleInput,
       apiKeyInput,
+      modelBaseUrlInput,
+      modelNameInput,
       mathModeSelect,
     } = browserCredentialElements();
     const taskOptions = getTaskOptions?.() || {};
@@ -215,16 +347,30 @@ export function mountBrowserCredentialsFeature({
     if (apiKeyInput) {
       apiKeyInput.value = $("api_key").value || "";
     }
+    const translationProvider = normalizeTranslationProvider(
+      taskOptions.translationProvider || defaultTranslationProvider?.(),
+    );
+    setTranslationProviderControls(translationProvider);
+    const translationDefinition = translationProviderDefinition();
+    if (modelBaseUrlInput) {
+      modelBaseUrlInput.value = taskOptions.baseUrl || defaultModelBaseUrl() || translationDefinition.defaultBaseUrl;
+    }
+    if (modelNameInput) {
+      modelNameInput.value = taskOptions.model || translationDefinition.defaultModel;
+    }
+    translationProviderDrafts.clear();
+    saveTranslationProviderDraft(translationProvider);
+    activeTranslationProvider = translationProvider;
     syncOcrProviderControls(currentOcrProvider());
     if (mathModeSelect) {
       mathModeSelect.value = taskOptions.mathMode === "placeholder" ? "placeholder" : "direct_typst";
     }
     setOcrValidationMessage("", "", "mineru");
     setOcrValidationMessage("", "", "paddle");
-    setDeepSeekValidationMessage("", "");
+    setTranslationValidationMessage("", "");
   }
 
-  function persistBrowserCredentialsFromDialog() {
+  async function persistBrowserCredentialsFromDialog() {
     const {
       mineruInput,
       paddleInput,
@@ -237,9 +383,10 @@ export function mountBrowserCredentialsFeature({
       paddleToken: paddleInput?.value?.trim() || "",
       modelApiKey: apiKeyInput?.value?.trim() || "",
     });
-    saveTaskOptions?.({
+    await saveTaskOptions?.({
       mathMode: mathModeSelect?.value || "direct_typst",
       translateTitles: true,
+      ...translationTaskOptionsFromDialog(),
     });
     saveBrowserStoredConfig();
   }
@@ -255,6 +402,7 @@ export function mountBrowserCredentialsFeature({
     const mineruToken = mineruInput?.value?.trim() || "";
     const paddleToken = paddleInput?.value?.trim() || "";
     const modelApiKey = apiKeyInput?.value?.trim() || "";
+    const translation = translationTaskOptionsFromDialog();
     await saveDesktopConfig?.(
       mineruToken,
       modelApiKey,
@@ -266,9 +414,10 @@ export function mountBrowserCredentialsFeature({
         paddleToken,
       },
     );
-    saveTaskOptions?.({
+    await saveTaskOptions?.({
       mathMode: mathModeSelect?.value || "direct_typst",
       translateTitles: true,
+      ...translation,
     });
   }
 
@@ -367,7 +516,7 @@ export function mountBrowserCredentialsFeature({
 
   async function handleBrowserDeepSeekValidate() {
     const { apiKeyInput } = browserCredentialElements();
-    await runDeepSeekConnectivityCheck(apiKeyInput?.value || "", { showResult: true });
+    await runTranslationConnectivityCheck(apiKeyInput?.value || "", { showResult: true });
   }
 
   async function handleBrowserCredentialSave() {
@@ -375,12 +524,18 @@ export function mountBrowserCredentialsFeature({
     const { mineruInput, paddleInput, apiKeyInput } = browserCredentialElements();
     const ocrToken = (definition.id === "paddle" ? paddleInput?.value : mineruInput?.value)?.trim() || "";
     const modelApiKey = apiKeyInput?.value?.trim() || "";
-    if (!ocrToken || !modelApiKey) {
+    const translation = translationTaskOptionsFromDialog();
+    const missingCustomProviderConfig = translation.translationProvider === "custom-openai"
+      && (!translation.baseUrl || !translation.model);
+    if (!ocrToken || !modelApiKey || missingCustomProviderConfig) {
       if (!ocrToken) {
         setOcrValidationMessage(definition.validationMissingMessage, "error", definition.id);
       }
       if (!modelApiKey) {
-        setDeepSeekValidationMessage(TRANSLATION_PROVIDER_DEFINITION.validationMissingMessage, "error");
+        setTranslationValidationMessage(translationProviderDefinition().validationMissingMessage, "error");
+      }
+      if (missingCustomProviderConfig) {
+        setTranslationValidationMessage("Custom Provider 需要填写 Base URL 和 Model。", "error");
       }
       return;
     }
@@ -392,10 +547,10 @@ export function mountBrowserCredentialsFeature({
       if (state.desktopMode) {
         await persistDesktopCredentialsFromDialog();
       } else {
-        persistBrowserCredentialsFromDialog();
+        await persistBrowserCredentialsFromDialog();
       }
     } catch (error) {
-      setDeepSeekValidationMessage(error?.message || String(error), "error");
+      setTranslationValidationMessage(error?.message || String(error), "error");
       return;
     }
     onCredentialStateChange?.();
@@ -411,7 +566,7 @@ export function mountBrowserCredentialsFeature({
     setOcrValidationMessage("", "", "paddle");
   });
   $("browser-api-key")?.addEventListener("input", () => {
-    setDeepSeekValidationMessage("", "");
+    setTranslationValidationMessage("", "");
   });
   $("browser-mineru-validate-btn")?.addEventListener("click", handleBrowserOcrValidate);
   $("browser-paddle-validate-btn")?.addEventListener("click", handleBrowserOcrValidate);
@@ -432,6 +587,10 @@ export function mountBrowserCredentialsFeature({
     const provider = normalizeOcrProvider(event.currentTarget?.value);
     $("ocr_provider").value = provider;
     syncOcrProviderControls(provider);
+  });
+  $("browser-translation-provider-select")?.addEventListener("change", (event) => {
+    switchTranslationProvider(event.currentTarget?.value);
+    setTranslationValidationMessage("", "");
   });
 
   return {
