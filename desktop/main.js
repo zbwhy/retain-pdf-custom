@@ -19,6 +19,35 @@ const DEFAULT_OCR_PROVIDER = "paddle";
 const DEFAULT_MODEL_PROVIDER = "deepseek";
 const DEFAULT_MODEL = "deepseek-v4-flash";
 const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
+const desktopLogStreams = new WeakSet();
+
+function prepareDesktopLogStream(stream) {
+  if (!stream || desktopLogStreams.has(stream)) {
+    return;
+  }
+  desktopLogStreams.add(stream);
+  // `stream.write()` can report a broken detached console asynchronously. Keep
+  // the handler for the life of the process so an `EPIPE` event cannot become
+  // an unhandled stream error and terminate Electron's main process.
+  stream.on("error", () => {});
+}
+
+function writeDesktopLog(message, { stderr = false } = {}) {
+  const stream = stderr ? process.stderr : process.stdout;
+  if (!stream || stream.destroyed || stream.writableEnded) {
+    return;
+  }
+  prepareDesktopLogStream(stream);
+  try {
+    stream.write(`${message || ""}`);
+  } catch (error) {
+    // Packaged Windows apps can be started without a live console. Logging must
+    // never crash the main process when that detached pipe has been closed.
+    if (error?.code !== "EPIPE") {
+      return;
+    }
+  }
+}
 
 function createDefaultDesktopConfig() {
   return {
@@ -124,7 +153,7 @@ function loadDesktopConfig() {
     const raw = fs.readFileSync(configPath, "utf8");
     return normalizeDesktopConfig(JSON.parse(raw));
   } catch (error) {
-    console.error(`[desktop] failed to load desktop config: ${error?.message || error}`);
+    writeDesktopLog(`[desktop] failed to load desktop config: ${error?.message || error}\n`, { stderr: true });
     return createDefaultDesktopConfig();
   }
 }
@@ -161,8 +190,10 @@ function updateSplashProgress(progress, title, detail) {
 }
 
 function resolveWindowIcon() {
-  if (app.isPackaged) {
-    return path.join(__dirname, "assets", "RetainPDF-logo.png");
+  if (process.platform === "win32") {
+    return app.isPackaged
+      ? path.join(process.resourcesPath, "icon.ico")
+      : path.join(__dirname, "build", "icon.ico");
   }
   return path.join(__dirname, "assets", "RetainPDF-logo.png");
 }
@@ -367,8 +398,9 @@ async function canReuseExistingBackend(apiPort) {
     }, 3000);
     return Array.isArray(jobsPayload?.data?.items);
   } catch (error) {
-    console.warn(
-      `[desktop] existing backend on :${apiPort} is not reusable: ${error?.message || error}`,
+    writeDesktopLog(
+      `[desktop] existing backend on :${apiPort} is not reusable: ${error?.message || error}\n`,
+      { stderr: true },
     );
     return false;
   }
@@ -576,8 +608,9 @@ async function startBundledBackend() {
   if (process.platform === "darwin") {
     const bundledProbe = await probePythonRuntime(pythonRuntime);
     if (!bundledProbe.ok && pythonRuntime.bundledHome) {
-      console.warn(
-        `[desktop] bundled mac python probe failed, fallback to system python: ${bundledProbe.reason}\n${bundledProbe.stderr || ""}`.trim(),
+      writeDesktopLog(
+        `[desktop] bundled mac python probe failed, fallback to system python: ${bundledProbe.reason}\n${bundledProbe.stderr || ""}`.trim() + "\n",
+        { stderr: true },
       );
       updateSplashProgress(26, "正在检查 Python 运行时", "内置 Python 不可用，正在回退系统 Python");
       const fallbackRuntime = resolveSystemPythonRuntime();
@@ -663,10 +696,10 @@ async function startBundledBackend() {
   });
 
   backendChild.stdout.on("data", (chunk) => {
-    process.stdout.write(`[rust_api] ${chunk}`);
+    writeDesktopLog(`[rust_api] ${chunk}`);
   });
   backendChild.stderr.on("data", (chunk) => {
-    process.stderr.write(`[rust_api] ${chunk}`);
+    writeDesktopLog(`[rust_api] ${chunk}`, { stderr: true });
   });
 
   backendChild.once("exit", (code, signal) => {
@@ -722,20 +755,20 @@ function createWindow() {
   });
 
   mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
-    console.log(
-      `[desktop][renderer][level=${level}] ${sourceId || "unknown"}:${line || 0} ${message || ""}`,
+    writeDesktopLog(
+      `[desktop][renderer][level=${level}] ${sourceId || "unknown"}:${line || 0} ${message || ""}\n`,
     );
   });
 
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
     const detail = `code=${errorCode} url=${validatedURL || "unknown"} error=${errorDescription || "unknown"}`;
-    console.error(`[desktop] renderer load failed: ${detail}`);
+    writeDesktopLog(`[desktop] renderer load failed: ${detail}\n`, { stderr: true });
     dialog.showErrorBox("RetainPDF 页面加载失败", detail);
   });
 
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     const detail = `reason=${details?.reason || "unknown"} exitCode=${details?.exitCode ?? "unknown"}`;
-    console.error(`[desktop] renderer process gone: ${detail}`);
+    writeDesktopLog(`[desktop] renderer process gone: ${detail}\n`, { stderr: true });
     dialog.showErrorBox("RetainPDF 渲染进程异常退出", detail);
   });
 
@@ -831,7 +864,8 @@ ipcMain.on("desktop:renderer-issue", (_event, payload = {}) => {
   const filename = payload?.filename || "";
   const lineno = payload?.lineno || 0;
   const colno = payload?.colno || 0;
-  console.error(
-    `[desktop][renderer-issue] type=${type} file=${filename} line=${lineno} col=${colno} message=${message}`,
+  writeDesktopLog(
+    `[desktop][renderer-issue] type=${type} file=${filename} line=${lineno} col=${colno} message=${message}\n`,
+    { stderr: true },
   );
 });

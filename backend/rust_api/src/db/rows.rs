@@ -147,5 +147,83 @@ fn deserialize_request_spec_column(
 }
 
 fn deserialize_request_spec(raw: &str) -> Result<ResolvedJobSpec> {
-    serde_json::from_str::<ResolvedJobSpec>(raw).context("failed to deserialize job request/spec")
+    match serde_json::from_str::<ResolvedJobSpec>(raw) {
+        Ok(spec) => Ok(spec),
+        Err(primary_error) => {
+            let mut legacy_value: serde_json::Value =
+                serde_json::from_str(raw).context("failed to parse stored job request/spec JSON")?;
+            remove_retired_request_fields(&mut legacy_value);
+            serde_json::from_value::<ResolvedJobSpec>(legacy_value).with_context(|| {
+                format!(
+                    "failed to deserialize job request/spec after removing retired stored fields; original error: {primary_error}"
+                )
+            })
+        }
+    }
+}
+
+/// Old desktop releases persisted several now-retired tuning fields in completed jobs.
+/// They are no longer consumed by the current pipeline, but must not make historical
+/// jobs unreadable after an in-place desktop upgrade. This only normalizes a value
+/// while reading it; the SQLite record itself is never changed.
+fn remove_retired_request_fields(value: &mut serde_json::Value) {
+    let Some(root) = value.as_object_mut() else {
+        return;
+    };
+
+    if let Some(ocr) = root.get_mut("ocr").and_then(serde_json::Value::as_object_mut) {
+        ocr.remove("options");
+    }
+    if let Some(translation) = root
+        .get_mut("translation")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        translation.remove("context_mode");
+        translation.remove("glossary_mode");
+        translation.remove("memory_mode");
+    }
+    if let Some(render) = root
+        .get_mut("render")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        render.remove("font_unify_mode");
+        render.remove("source_cleanup_strategy");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::deserialize_request_spec;
+    use crate::models::WorkflowKind;
+    use serde_json::json;
+
+    #[test]
+    fn reads_historical_request_with_retired_nested_fields() {
+        let raw = json!({
+            "workflow": "book",
+            "job_id": "historical-job",
+            "source": {
+                "upload_id": "upload-1",
+                "source_url": "",
+                "artifact_job_id": ""
+            },
+            "ocr": {"options": {"legacy": true}},
+            "translation": {
+                "context_mode": "legacy",
+                "glossary_mode": "legacy",
+                "memory_mode": "legacy"
+            },
+            "render": {
+                "font_unify_mode": "legacy",
+                "source_cleanup_strategy": "legacy"
+            },
+            "runtime": {}
+        });
+
+        let spec = deserialize_request_spec(&raw.to_string())
+            .expect("historical request should remain readable");
+
+        assert_eq!(spec.workflow, WorkflowKind::Book);
+        assert_eq!(spec.job_id, "historical-job");
+    }
 }

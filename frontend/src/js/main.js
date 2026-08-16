@@ -66,6 +66,10 @@ import { mountJobRuntimeFeature } from "./features/job-runtime/controller.js";
 import { mountRecentJobsFeature } from "./features/recent-jobs/controller.js";
 import { mountUploadFeature } from "./features/upload/controller.js";
 import { mountWorkflowFeature } from "./features/workflow/controller.js";
+import {
+  defaultTranslationProviderWorkers,
+  normalizeTranslationProvider,
+} from "./provider-config.js";
 import { state } from "./state.js";
 import {
   clearFileInputValue,
@@ -365,13 +369,28 @@ async function initializePage() {
     defaultTranslationProvider,
     getTaskOptions: () => workflowFeature?.developerConfigWithDefaults() || {},
     saveTaskOptions: async ({ mathMode, translateTitles, translationProvider, model, baseUrl } = {}) => {
+      const previousConfig = state.developerConfig || {};
+      const nextTranslationProvider = normalizeTranslationProvider(
+        translationProvider || previousConfig.translationProvider || defaultTranslationProvider(),
+      );
+      const previousTranslationProvider = normalizeTranslationProvider(
+        previousConfig.translationProvider || defaultTranslationProvider(),
+      );
+      const needsProviderWorkerDefault = !!translationProvider && (
+        nextTranslationProvider !== previousTranslationProvider
+        || (nextTranslationProvider === "custom-openai" && !`${previousConfig.workersProvider || ""}`.trim())
+      );
       state.developerConfig = {
-        ...(state.developerConfig || {}),
+        ...previousConfig,
         mathMode: normalizeMathMode(mathMode),
         translateTitles: translateTitles !== false,
         ...(translationProvider ? { translationProvider } : {}),
         ...(model ? { model } : {}),
         ...(baseUrl ? { baseUrl } : {}),
+        ...(needsProviderWorkerDefault ? {
+          workers: defaultTranslationProviderWorkers(nextTranslationProvider),
+          workersProvider: nextTranslationProvider,
+        } : {}),
       };
       await savePersistedDeveloperStoredConfig(state.developerConfig);
     },

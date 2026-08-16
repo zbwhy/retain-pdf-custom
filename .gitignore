@@ -51,6 +51,13 @@ untitled.txt
 __MACOSX/
 desktop/linux/
 desktop/win_jobid/
+/desktop/win-*/
+# Never commit local credentials or agent state.
+desktop-config.json
+runtime-config.local.js
+**/auth.local.json
+**/.codex
+**/.agents
 data/
 *.dmg
 *.AppImage

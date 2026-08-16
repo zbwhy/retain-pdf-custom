@@ -1,6 +1,7 @@
 import { $ } from "../../dom.js";
 import { DEFAULT_FILE_LABEL } from "../../constants.js";
 import {
+  defaultTranslationProviderWorkers,
   getOcrProviderDefinition,
   normalizeOcrProvider,
   normalizeTranslationProvider,
@@ -47,16 +48,21 @@ export function mountWorkflowFeature({
 
   function developerConfigWithDefaults() {
     const saved = state.developerConfig || {};
+    const translationProvider = normalizeTranslationProvider(
+      saved.translationProvider || defaultTranslationProvider?.(),
+    );
+    const hasLegacyCustomWorkerDefault = translationProvider === "custom-openai"
+      && !`${saved.workersProvider || ""}`.trim();
     return {
       workflow: normalizeWorkflow(saved.workflow),
       renderSourceJobId: `${saved.renderSourceJobId || ""}`.trim(),
       mathMode: normalizeMathMode(saved.mathMode),
-      translationProvider: normalizeTranslationProvider(
-        saved.translationProvider || defaultTranslationProvider?.(),
-      ),
+      translationProvider,
       model: saved.model || defaultModelName(),
       baseUrl: saved.baseUrl || defaultModelBaseUrl(),
-      workers: Number(saved.workers || DEFAULT_WORKERS),
+      workers: hasLegacyCustomWorkerDefault
+        ? defaultTranslationProviderWorkers(translationProvider)
+        : Number(saved.workers || defaultTranslationProviderWorkers(translationProvider) || DEFAULT_WORKERS),
       batchSize: Number(saved.batchSize || DEFAULT_BATCH_SIZE),
       classifyBatchSize: Number(saved.classifyBatchSize || DEFAULT_CLASSIFY_BATCH_SIZE),
       compileWorkers: Number(saved.compileWorkers || DEFAULT_COMPILE_WORKERS),
@@ -243,6 +249,7 @@ export function mountWorkflowFeature({
       renderSourceJobId: $("developer-render-source-job-id")?.value?.trim() || "",
       mathMode: currentConfig.mathMode,
       translationProvider: currentConfig.translationProvider,
+      workersProvider: currentConfig.translationProvider,
       model: $("developer-model")?.value?.trim() || defaultModelName(),
       baseUrl: $("developer-base-url")?.value?.trim() || defaultModelBaseUrl(),
       workers: Number($("developer-workers")?.value || DEFAULT_WORKERS),

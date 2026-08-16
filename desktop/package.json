@@ -1,6 +1,6 @@
 {
   "name": "retain-pdf-desktop",
-  "version": "4.0.9-beta2",
+  "version": "4.1.13",
   "private": true,
   "description": "RetainPDF desktop wrapper",
   "homepage": "https://github.com/wxyhgk/retain-pdf",
@@ -40,6 +40,10 @@
       {
         "from": "app/backend",
         "to": "backend"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
       }
     ],
     "asar": true,

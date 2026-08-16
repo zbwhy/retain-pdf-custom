@@ -46,6 +46,7 @@ export const TRANSLATION_PROVIDER_DEFINITIONS = [
     modelPlaceholder: "deepseek-v4-flash",
     defaultBaseUrl: "https://api.deepseek.com/v1",
     defaultModel: "deepseek-v4-flash",
+    defaultWorkers: 100,
     description: "用于正文翻译和模型调用。保持现有 DeepSeek 默认行为。",
     docsUrl: "https://platform.deepseek.com/api_keys",
     docsLabel: "获取 Key",
@@ -65,6 +66,7 @@ export const TRANSLATION_PROVIDER_DEFINITIONS = [
     modelPlaceholder: "填写模型名称",
     defaultBaseUrl: "",
     defaultModel: "",
+    defaultWorkers: 16,
     description: "使用 OpenAI-compatible 的 /chat/completions 接口。Base URL 填写到 /v1 即可。",
     docsUrl: "",
     docsLabel: "",
@@ -89,6 +91,11 @@ export function normalizeTranslationProvider(value) {
 export function getTranslationProviderDefinition(provider) {
   return TRANSLATION_PROVIDER_DEFINITIONS.find((item) => item.id === normalizeTranslationProvider(provider))
     || TRANSLATION_PROVIDER_DEFINITION;
+}
+
+export function defaultTranslationProviderWorkers(provider) {
+  const value = Number(getTranslationProviderDefinition(provider).defaultWorkers);
+  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 4;
 }
 
 export function normalizeOcrProvider(value) {
